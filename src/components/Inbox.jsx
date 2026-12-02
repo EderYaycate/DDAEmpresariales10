@@ -12,32 +12,56 @@ import { readStoredDecisions, writeStoredDecisions } from "../lib/storage";
 // Todo lo demás (pendientes, decididos, contadores, filtrados) se CALCULA en cada dibujado.
 
 export default function Inbox({ plans }) {
-  // TODO 1 — Estado. Sustituye cada valor de la derecha por una llamada a useState:
-  //   · decisions: empieza con lo que haya guardado (inicialización perezosa: useState(readStoredDecisions),
-  //     pasando la FUNCIÓN, sin llamarla).
-  //   · query: empieza en "".
-  const [decisions, setDecisions] = [{}, () => {}];
-  const [query, setQuery] = ["", () => {}];
+  // 1 — State. Only two things are remembered, because only these two cannot be worked out again:
+  //   · decisions: { planId: "approved" | "rejected" }. It starts from what the browser saved.
+  //     readStoredDecisions is passed WITHOUT calling it (lazy initialisation), so React reads
+  //     localStorage once, on the first render, and not on every redraw.
+  //   · query: the text of the search box, which makes it a controlled input.
+  const [decisions, setDecisions] = useState(readStoredDecisions);
+  const [query, setQuery] = useState("");
 
-  // TODO 2 — decide(id, verdict): anota la decisión SIN modificar el objeto actual.
-  //   Crea un objeto nuevo con la decisión añadida ({ ...current, [id]: verdict }) y pásalo a setDecisions.
-  //   Usa la forma funcional: setDecisions((current) => ...).
-  function decide(id, verdict) {}
+  // 2 — decide(id, verdict): write the decision down WITHOUT touching the current object.
+  //   { ...current, [id]: verdict } is a NEW object, so React sees a different reference and
+  //   redraws. current[id] = verdict would change the same object: the reference would not
+  //   change, React would compare it with itself, find it equal and draw nothing.
+  //   The functional form setDecisions((current) => ...) works from the latest value, so two
+  //   decisions taken one after the other do not overwrite each other.
+  function decide(id, verdict) {
+    setDecisions((current) => ({ ...current, [id]: verdict }));
+  }
 
-  // TODO 3 — Derivados. Calcúlalos a partir de plans, decisions y query; NO los guardes en estado.
-  //   · pending: los planes cuyo id NO está en decisions.
-  //   · decided: los planes cuyo id SÍ está en decisions.
-  //   · visible: los pendientes cuyo `op` o cuyo targetLabel(plan.target) contiene `query`
-  //     (sin distinguir mayúsculas ni espacios al borde). Con query vacío, todos los pendientes.
-  const pending = plans;
-  const decided = [];
-  const visible = pending;
+  // 3 — Derived values. None of these is state: all three can be worked out from plans,
+  //   decisions and query on every render. Keeping them in useState would duplicate the
+  //   decisions (once in `decisions`, once inside `pending`/`decided`) and the two copies
+  //   would drift apart the first time one of them was updated and the other was not.
+  //   Deriving `decided` from plans also means a decision saved for a plan that no longer
+  //   exists is simply ignored.
+  const pending = plans.filter((plan) => !(plan.id in decisions));
+  const decided = plans.filter((plan) => plan.id in decisions);
 
-  // TODO 4 — clearSearch(): vacía la búsqueda.
-  function clearSearch() {}
+  const needle = query.trim().toLowerCase();
+  const visible =
+    needle === ""
+      ? pending
+      : pending.filter(
+          (plan) =>
+            plan.op.toLowerCase().includes(needle) ||
+            targetLabel(plan.target).toLowerCase().includes(needle)
+        );
 
-  // TODO 5 — Persistencia. Cada vez que cambie `decisions`, guárdalas con writeStoredDecisions(decisions)
-  //   dentro de un useEffect con la dependencia correcta.
+  // 4 — clearSearch(): empties the search box. The list comes back on its own, because
+  //   `visible` is derived from `query`.
+  function clearSearch() {
+    setQuery("");
+  }
+
+  // 5 — Persistence. Saving is a side effect, so it belongs in useEffect and not in decide():
+  //   this way whatever makes `decisions` change, the browser copy is written exactly once,
+  //   after the screen has been drawn. The dependency is [decisions]: without it the effect
+  //   would run on every render; with [] it would only run on the first one.
+  useEffect(() => {
+    writeStoredDecisions(decisions);
+  }, [decisions]);
 
   return (
     <section className="inbox" aria-labelledby="inbox-title">
