@@ -8,9 +8,11 @@ export default function Inbox({ plans }) {
   const [query, setQuery] = useState("");
 
   const decide = (id, verdict) => {
-    decisions[id] = verdict;
-    setDecisions(decisions);
-    writeStoredDecisions(decisions);
+    setDecisions((current) => {
+      const next = { ...current, [id]: verdict };
+      writeStoredDecisions(next);
+      return next;
+    });
   };
 
   const clearSearch = () => setQuery("");
